@@ -23,7 +23,16 @@ jobs:
         run: flutter pub get
 
       - name: Build Flutter web
-        run: flutter build web --release --no-tree-shake-icons
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_URL and/or SUPABASE_ANON_KEY are not set. Add them in repo Settings > Secrets and variables > Actions > Variables" && exit 1
+          fi
+          flutter build web --release --no-tree-shake-icons \
+            --dart-define=SUPABASE_URL=$SUPABASE_URL \
+            --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

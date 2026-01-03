@@ -34,9 +34,14 @@ Quick deploy from your machine:
      or run: firebase use YOUR_FIREBASE_PROJECT_ID
 3) Build the web app
    - flutter pub get
-   - flutter build web --release --no-tree-shake-icons
+   - flutter build web --release --no-tree-shake-icons \
+       --dart-define=SUPABASE_URL=... \
+       --dart-define=SUPABASE_ANON_KEY=...
 4) Deploy to Hosting
    - firebase deploy --only hosting
+
+Common mistake:
+- `firebase deploy web` is not a valid command. Use `firebase deploy --only hosting`.
 
 Notes:
 - This uses `firebase.json` with SPA rewrites to `index.html` and long-term caching for static assets.
@@ -47,14 +52,16 @@ CI/CD with GitHub Actions:
 - Steps to enable:
   1) In GitHub repo Settings → Secrets and variables → Actions, add FIREBASE_TOKEN
      - Generate one locally with: firebase login:ci
+   2) In GitHub repo Settings → Secrets and variables → Actions → Variables, add:
+       - SUPABASE_URL
+       - SUPABASE_ANON_KEY
   2) Edit `.firebaserc` to set your project id.
   3) Push to the main branch to trigger build and deploy.
 
-Security warning about .env on web:
-- The app currently includes `.env` in Flutter assets (see `pubspec.yaml`). For web builds, this makes the `.env` values publicly downloadable. Do not put secrets (API keys that must be kept private) in `.env` for web. Prefer server-side configuration or compile-time Dart defines, e.g.:
-  - flutter build web --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
-  - In Dart, read with: const String.fromEnvironment('SUPABASE_URL')
-  - Consider removing `.env` from assets for production web if it contains sensitive data.
+Supabase configuration (production):
+- This app reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` via compile-time Dart defines.
+- For production web builds, pass them with `--dart-define=...` (see build step above).
+- Do not ship private keys (like Supabase service role) to the client.
 
 Service role key warning:
 - Never put `SUPABASE_SERVICE_ROLE_KEY` in this Flutter app (including `.env`). Service-role bypasses RLS and must only be used server-side (Edge Function, backend API, CI job, etc.).

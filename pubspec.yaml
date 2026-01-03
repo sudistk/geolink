@@ -64,7 +64,6 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - .env
     # Include entire assets directory so images like assets/logo.png are available
     - assets/
 
