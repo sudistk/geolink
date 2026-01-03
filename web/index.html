@@ -1,0 +1,163 @@
+<!DOCTYPE html><html><head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="geolink">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>geolink</title>
+  <link rel="manifest" href="manifest.json">
+  
+  
+  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+  
+  
+  <style id="splash-screen-style">
+    html {
+      height: 100%
+    }
+
+    body {
+      margin: 0;
+      min-height: 100%;
+      background-color: #1E93AB;
+          background-size: 100% 100%;
+    }
+
+    .center {
+      margin: 0;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      -ms-transform: translate(-50%, -50%);
+      transform: translate(-50%, -50%);
+    }
+
+    .contain {
+      display:block;
+      width:100%; height:100%;
+      object-fit: contain;
+    }
+
+    .stretch {
+      display:block;
+      width:100%; height:100%;
+    }
+
+    .cover {
+      display:block;
+      width:100%; height:100%;
+      object-fit: cover;
+    }
+
+    .bottom {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      -ms-transform: translate(-50%, 0);
+      transform: translate(-50%, 0);
+    }
+
+    .bottomLeft {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+    }
+
+    .bottomRight {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+    }
+
+    /* Error banner styling */
+    #fatal-app-error {
+      position: fixed;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+      background: #fff1f0;
+      color: #a8071a;
+      border: 1px solid #ffa39e;
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      z-index: 99999;
+      max-width: 90vw;
+    }
+  </style>
+  <script id="splash-screen-script">
+    function removeSplashFromWeb() {
+      document.getElementById("splash")?.remove();
+      document.getElementById("splash-branding")?.remove();
+      document.body.style.background = "transparent";
+    }
+
+    // Fail-safe: if the Flutter app fails before it can remove the splash,
+    // remove it after a timeout and show a helpful message.
+    (function addSplashFailSafes(){
+      var removed = false;
+      function showErrorBanner(message){
+        if (removed) return;
+        removed = true;
+        try { removeSplashFromWeb(); } catch (_) {}
+        var el = document.createElement('div');
+        el.id = 'fatal-app-error';
+        el.textContent = message || 'The app failed to start. Please refresh the page.';
+        document.body.appendChild(el);
+      }
+      // Global JS error handlers
+      window.addEventListener('error', function(e){
+        console.error('Global error caught before Flutter started:', e && (e.error || e.message) || e);
+        showErrorBanner('A critical error prevented the app from loading. See console for details.');
+      });
+      window.addEventListener('unhandledrejection', function(e){
+        console.error('Unhandled promise rejection before Flutter started:', e && (e.reason || e));
+        showErrorBanner('A critical error prevented the app from loading. See console for details.');
+      });
+      // Timeout fallback (15s)
+      setTimeout(function(){
+        // If Flutter removed the splash successfully, it is already gone.
+        // If not, do it now and show a message.
+        if (document.getElementById('splash')) {
+          showErrorBanner('The app is taking longer than expected to start. Try a hard refresh (Ctrl+F5).');
+        }
+      }, 15000);
+    })();
+  </script>
+</head>
+<body>
+  <picture id="splash">
+      <source srcset="splash/img/light-1x.png 1x, splash/img/light-2x.png 2x, splash/img/light-3x.png 3x, splash/img/light-4x.png 4x" media="(prefers-color-scheme: light)">
+      <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
+      <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
+  </picture>
+  
+  
+  <script src="flutter_bootstrap.js" async=""></script>
+
+
+</body></html>
