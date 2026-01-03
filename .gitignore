@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Firebase local cache (generated)
+.firebase/
+
 # Symbolication related
 app.*.symbols
 
@@ -43,6 +46,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Android Gradle build output (generated)
+/android/build/
 
 # Local environment variables (do not commit)
 .env
