@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 // Allow values to be provided at build time via --dart-define
@@ -22,24 +22,31 @@ Future<void> main() async {
   String? missingReason;
   try {
     // Load environment variables from a local .env file (see .env.example)
+    var dotenvLoaded = false;
     try {
       await dotenv.load(fileName: '.env');
+      dotenvLoaded = true;
     } catch (e) {
       if (kDebugMode) {
-        // ignore: avoid_print
-        print(
+        debugPrint(
           'No .env file found or failed to load .env; falling back to --dart-define values if provided.',
         );
       }
     }
 
     // Prefer .env values; fall back to --dart-define values when present.
-    final supabaseUrl = (dotenv.env['SUPABASE_URL']?.trim().isNotEmpty == true)
-        ? dotenv.env['SUPABASE_URL']!
+    String? urlFromEnv;
+    String? anonKeyFromEnv;
+    if (dotenvLoaded) {
+      urlFromEnv = dotenv.env['SUPABASE_URL'];
+      anonKeyFromEnv = dotenv.env['SUPABASE_ANON_KEY'];
+    }
+
+    final supabaseUrl = (urlFromEnv?.trim().isNotEmpty == true)
+        ? urlFromEnv!.trim()
         : _supabaseUrlFromDefine;
-    final supabaseAnonKey =
-        (dotenv.env['SUPABASE_ANON_KEY']?.trim().isNotEmpty == true)
-        ? dotenv.env['SUPABASE_ANON_KEY']!
+    final supabaseAnonKey = (anonKeyFromEnv?.trim().isNotEmpty == true)
+        ? anonKeyFromEnv!.trim()
         : _supabaseAnonKeyFromDefine;
 
     if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
@@ -50,8 +57,7 @@ Future<void> main() async {
     }
   } catch (e, st) {
     if (kDebugMode) {
-      // ignore: avoid_print
-      print('Initialization error: $e\n$st');
+      debugPrint('Initialization error: $e\n$st');
     }
     missingReason ??= 'Initialization failed: $e';
   } finally {
@@ -108,7 +114,9 @@ Future<void> main() async {
     runApp(const MyApp());
   } catch (e, st) {
     // Last-resort fallback UI if runApp fails synchronously
-    if (kDebugMode) print('Fatal startup error: $e\n$st');
+    if (kDebugMode) {
+      debugPrint('Fatal startup error: $e\n$st');
+    }
     runApp(
       MaterialApp(
         title: 'geolink',

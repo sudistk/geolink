@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolink/screens/user_helpers.dart';
 import 'package:geolink/widgets/app_components.dart';
 import 'package:geolink/utils/ovpn_download.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode, debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserProfilePage extends StatefulWidget {
@@ -579,9 +579,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
     for (final p in _profiles) {
       final pid = p['id']?.toString().trim().toLowerCase();
       // Debug: print both values for troubleshooting
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('Comparing profileId: $profileIdStr to profile id: $pid');
+        debugPrint('Comparing profileId: $profileIdStr to profile id: $pid');
       }
       if (pid != null && pid == profileIdStr) {
         return p['name']?.toString() ?? '(none)';

@@ -1,19 +1,20 @@
 import 'dart:async';
 import 'dart:html' as html;
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 Future<String?> downloadOvpnImpl(String user) async {
   final filename = '$user.ovpn';
   String content;
   try {
     final storage = Supabase.instance.client.storage;
-    final response = await storage.from('client_templates').download('ovpn_template.txt');
+    final response = await storage
+        .from('client_templates')
+        .download('ovpn_template.txt');
     content = String.fromCharCodes(response);
   } catch (e) {
-    // ignore: avoid_print
     if (kDebugMode) {
-      print('Failed to load OVPN template from Supabase: $e');
+      debugPrint('Failed to load OVPN template from Supabase: $e');
     }
     return null;
   }
@@ -31,9 +32,8 @@ Future<String?> downloadOvpnImpl(String user) async {
     html.Url.revokeObjectUrl(url);
     return filename;
   } catch (e) {
-    // ignore: avoid_print
     if (kDebugMode) {
-      print('web download failed: $e');
+      debugPrint('web download failed: $e');
     }
     return null;
   }

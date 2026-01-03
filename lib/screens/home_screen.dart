@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolink/screens/users_tab.dart';
 import 'package:geolink/screens/online_tab.dart';
+import 'package:geolink/screens/app_users_tab.dart';
 import 'package:geolink/screens/my_profile_tab.dart';
 import 'package:geolink/screens/user_profile_page.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:geolink/screens/app_user_profile_page.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -13,13 +15,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   final _supabase = Supabase.instance.client;
-  late final TabController _tabController;
+  TabController? _tabController;
 
   // Data holders
   List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _appUsers = [];
   // ignore: unused_field
   List<Map<String, dynamic>> _sessions = [];
   // ignore: unused_field
@@ -33,17 +35,43 @@ class _HomeScreenState extends State<HomeScreen>
   bool _didInit = false;
   DateTime? _lastUpdated;
 
+  bool _isAdminRole(Map<String, dynamic>? user) {
+    if (user == null) return false;
+    final raw = (user['Role'] ?? user['role'] ?? '').toString().trim();
+    final role = raw.toLowerCase();
+    return role == 'admin' || role == 'admins';
+  }
+
+  int get _tabLength => _isAdminRole(_myUser) ? 4 : 3;
+
+  void _ensureTabController() {
+    final desired = _tabLength;
+    final existing = _tabController;
+    if (existing != null && existing.length == desired) return;
+
+    final prevIndex = existing?.index ?? 0;
+    existing?.dispose();
+    final next = TabController(length: desired, vsync: this);
+    next.index = prevIndex.clamp(0, desired - 1);
+    next.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _tabController = next;
+  }
+
   @override
   void initState() {
     super.initState();
-    // Tabs: All Users, Online Users, My Profile
-    _tabController = TabController(length: 3, vsync: this);
-    // add a listener so UI updates when the controller index changes (for bottom nav)
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    // Tabs: All Users, Online Users, (optional App Users), My Profile
+    _ensureTabController();
     // don't call _refreshAll() here because it uses context-dependent APIs (ScaffoldMessenger)
     // we'll trigger the initial load in didChangeDependencies (after first frame)
+  }
+
+  @override
+  void dispose() {
+    _tabController?.dispose();
+    super.dispose();
   }
 
   @override
@@ -52,9 +80,11 @@ class _HomeScreenState extends State<HomeScreen>
     if (!_didInit) {
       _didInit = true;
       // schedule the initial refresh after the first frame so context is safe
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         // Refresh common data first, then load the signed-in user's profile.
-        _refreshAll().then((_) => _loadMyProfile());
+        await _refreshAll();
+        if (!mounted) return;
+        await _loadMyProfile();
       });
     }
   }
@@ -62,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen>
   // Loads the currently authenticated user's record from the `app_users` table
   // or by querying the backend if needed.
   Future<void> _loadMyProfile() async {
+    if (!mounted) return;
     setState(() => _profileLoading = true);
     try {
       final authUser = _supabase.auth.currentUser;
@@ -102,13 +133,19 @@ class _HomeScreenState extends State<HomeScreen>
         _myUser = null;
       }
     } catch (e) {
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('loadMyProfile error: $e');
+        debugPrint('loadMyProfile error: $e');
       }
       _myUser = null;
     } finally {
-      if (mounted) setState(() => _profileLoading = false);
+      if (!mounted) return;
+      setState(() => _profileLoading = false);
+      // Role may have changed tab availability.
+      _ensureTabController();
+      // Keep app users list fresh for admins.
+      if (_isAdminRole(_myUser)) {
+        _fetchAppUsers();
+      }
     }
   }
 
@@ -142,17 +179,57 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _refreshAll() async {
     if (mounted) setState(() => _loading = true);
-    await Future.wait([
+    final futures = <Future<void>>[
       _fetchUsers(),
       _fetchSessions(),
       _fetchUsage(),
       _fetchOnline(),
-    ]);
+    ];
+    if (_isAdminRole(_myUser)) {
+      futures.add(_fetchAppUsers());
+    }
+    await Future.wait(futures);
     if (mounted)
       setState(() {
         _loading = false;
         _lastUpdated = DateTime.now();
       });
+  }
+
+  Future<void> _fetchAppUsers() async {
+    try {
+      final res = await _supabase
+          .from('app_users')
+          .select(
+            'uuid,email,full_name,Role,wallet_balance,created_at,updated_at,last_seen',
+          )
+          .order('created_at', ascending: false)
+          .limit(500);
+
+      final dataRaw = _extractData(res);
+      if (dataRaw == null)
+        throw Exception('Failed to fetch app users (no data)');
+      final data = (dataRaw as List).cast<Map<String, dynamic>>();
+      if (mounted) setState(() => _appUsers = data);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('fetchAppUsers error: $e');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error fetching app users: $e')));
+      }
+    }
+  }
+
+  void _openAppUserProfile(Map<String, dynamic> appUser) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            AppUserProfilePage(appUser: appUser, currentUser: _myUser),
+      ),
+    );
   }
 
   Future<void> _fetchUsers() async {
@@ -164,16 +241,14 @@ class _HomeScreenState extends State<HomeScreen>
           .limit(200);
 
       // debug: show raw response shape
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('raw res vpn_users: $res');
+        debugPrint('raw res vpn_users: $res');
       }
 
       final dataRaw = _extractData(res);
       // debug: show extracted data type and length if possible
-      // ignore: avoid_print
       if (kDebugMode) {
-        print(
+        debugPrint(
           'extracted vpn_users type: ${dataRaw?.runtimeType} count: ${(dataRaw is List) ? dataRaw.length : 'n/a'}',
         );
       }
@@ -182,9 +257,8 @@ class _HomeScreenState extends State<HomeScreen>
       final data = (dataRaw as List).cast<Map<String, dynamic>>();
       if (mounted) setState(() => _users = data);
     } catch (e) {
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('fetchUsers error: $e');
+        debugPrint('fetchUsers error: $e');
       }
       if (mounted)
         ScaffoldMessenger.of(
@@ -207,22 +281,22 @@ class _HomeScreenState extends State<HomeScreen>
         // if ordering column doesn't exist (Postgres 42703) or any other PostgrestException,
         // retry without ordering to still show results.
         if (kDebugMode) {
-          print('ordering by connected_at failed, retrying without order: $e');
+          debugPrint(
+            'ordering by connected_at failed, retrying without order: $e',
+          );
         }
         res = await _supabase.from('vpn_sessions').select('*').limit(200);
       }
 
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('raw res vpn_sessions: $res');
+        debugPrint('raw res vpn_sessions: $res');
       }
 
       final dataRaw = _extractData(res);
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print(
+        debugPrint(
           'extracted vpn_sessions type: ${dataRaw?.runtimeType} count: ${(dataRaw is List) ? dataRaw.length : 'n/a'}',
         );
       }
@@ -232,9 +306,8 @@ class _HomeScreenState extends State<HomeScreen>
       final data = (dataRaw as List).cast<Map<String, dynamic>>();
       if (mounted) setState(() => _sessions = data);
     } catch (e) {
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('fetchSessions error: $e');
+        debugPrint('fetchSessions error: $e');
       }
       if (mounted)
         ScaffoldMessenger.of(
@@ -252,16 +325,14 @@ class _HomeScreenState extends State<HomeScreen>
           .limit(200);
 
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('raw res vpn_usage_daily: $res');
+        debugPrint('raw res vpn_usage_daily: $res');
       }
 
       final dataRaw = _extractData(res);
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print(
+        debugPrint(
           'extracted vpn_usage_daily type: ${dataRaw?.runtimeType} count: ${(dataRaw is List) ? dataRaw.length : 'n/a'}',
         );
       }
@@ -270,9 +341,8 @@ class _HomeScreenState extends State<HomeScreen>
       final data = (dataRaw as List).cast<Map<String, dynamic>>();
       if (mounted) setState(() => _usage = data);
     } catch (e) {
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('fetchUsage error: $e');
+        debugPrint('fetchUsage error: $e');
       }
       if (mounted)
         ScaffoldMessenger.of(
@@ -293,9 +363,8 @@ class _HomeScreenState extends State<HomeScreen>
             .order('started_at', ascending: false);
       } catch (e) {
         // ordering might fail if the view doesn't expose the column in the client's response shape; retry without order
-        // ignore: avoid_print
         if (kDebugMode) {
-          print(
+          debugPrint(
             'ordering v_online_sessions by started_at failed, retrying without order: $e',
           );
         }
@@ -303,16 +372,14 @@ class _HomeScreenState extends State<HomeScreen>
       }
 
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('raw res v_online_sessions (all): $res');
+        debugPrint('raw res v_online_sessions (all): $res');
       }
 
       final dataRaw = _extractData(res);
       // debug
-      // ignore: avoid_print
       if (kDebugMode) {
-        print(
+        debugPrint(
           'extracted v_online_sessions type: ${dataRaw?.runtimeType} count: ${(dataRaw is List) ? dataRaw.length : 'n/a'}',
         );
       }
@@ -322,9 +389,8 @@ class _HomeScreenState extends State<HomeScreen>
       final data = (dataRaw as List).cast<Map<String, dynamic>>();
       if (mounted) setState(() => _online = data);
     } catch (e) {
-      // ignore: avoid_print
       if (kDebugMode) {
-        print('fetchOnline error: $e');
+        debugPrint('fetchOnline error: $e');
       }
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -356,7 +422,9 @@ class _HomeScreenState extends State<HomeScreen>
     // Fetch app_users to populate the parent dropdown (we'll display full_name/username/email)
     List<Map<String, dynamic>> appUsers = [];
     try {
-      if (kDebugMode) print("Fetching app_users columns: uuid,full_name,email");
+      if (kDebugMode) {
+        debugPrint('Fetching app_users columns: uuid,full_name,email');
+      }
       final res = await _supabase
           .from('app_users')
           .select('uuid,full_name,email')
@@ -364,8 +432,9 @@ class _HomeScreenState extends State<HomeScreen>
       final data = _extractData(res);
       if (data is List) appUsers = List<Map<String, dynamic>>.from(data);
     } catch (e) {
-      if (kDebugMode)
-        print('Failed to fetch app_users for parent dropdown: $e');
+      if (kDebugMode) {
+        debugPrint('Failed to fetch app_users for parent dropdown: $e');
+      }
     }
 
     // default selected parent: try cached _myUser (uuid or id)
@@ -552,8 +621,7 @@ class _HomeScreenState extends State<HomeScreen>
       await _fetchUsers();
     } catch (e) {
       if (kDebugMode) {
-        // ignore: avoid_print
-        print('addUser error: $e');
+        debugPrint('addUser error: $e');
       }
       if (mounted) {
         ScaffoldMessenger.of(
@@ -565,13 +633,21 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Tab controller is created in initState and updated when profile/role loads.
+    final tabController = _tabController;
+    if (tabController == null) {
+      // Extremely defensive: should not happen, but avoids null crashes.
+      return const SizedBox.shrink();
+    }
+    final isAdmin = _isAdminRole(_myUser);
+
     // Responsive: phone uses bottom navigation, wide/web uses left navigation rail
     final isPhone = MediaQuery.of(context).size.width < 700;
 
     final content = /*_loading ? const Center(child: CircularProgressIndicator()) :*/
         TabBarView(
-          controller: _tabController,
-          children: [
+          controller: tabController,
+          children: <Widget>[
             UsersTab(
               users: _users,
               online: _online,
@@ -588,6 +664,13 @@ class _HomeScreenState extends State<HomeScreen>
               onUserMatched: _openUserProfile,
               loading: _loading,
             ),
+            if (isAdmin)
+              AppUsersTab(
+                appUsers: _appUsers,
+                onRefresh: _fetchAppUsers,
+                onUserTap: _openAppUserProfile,
+                loading: _loading,
+              ),
             MyProfileTab(
               myUser: _myUser,
               loading: _profileLoading,
@@ -614,7 +697,7 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
           body: content,
-          floatingActionButton: _tabController.index == 0
+          floatingActionButton: tabController.index == 0
               ? FloatingActionButton(
                   onPressed: _onAddUser,
                   child: const Icon(Icons.add),
@@ -631,24 +714,29 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
             child: BottomNavigationBar(
-              currentIndex: _tabController.index,
+              currentIndex: tabController.index,
               onTap: (i) {
-                _tabController.animateTo(i);
+                tabController.animateTo(i);
               },
               type: BottomNavigationBarType.fixed,
-              items: const [
-                BottomNavigationBarItem(
+              items: [
+                const BottomNavigationBarItem(
                   icon: Icon(Icons.person),
                   label: 'All Users',
                 ),
-                BottomNavigationBarItem(
+                const BottomNavigationBarItem(
                   icon: Icon(Icons.cloud_queue),
                   label: 'Online Users',
                 ),
-                BottomNavigationBarItem(
+                if (isAdmin)
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.manage_accounts),
+                    label: 'App Users',
+                  ),
+                const BottomNavigationBarItem(
                   icon: Icon(Icons.person_outline),
                   label: 'My Profile',
-                ), // New tab item
+                ),
               ],
             ),
           ),
@@ -671,19 +759,24 @@ class _HomeScreenState extends State<HomeScreen>
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: _tabController.index,
-              onDestinationSelected: (i) => _tabController.animateTo(i),
+              selectedIndex: tabController.index,
+              onDestinationSelected: (i) => tabController.animateTo(i),
               labelType: NavigationRailLabelType.all,
-              destinations: const [
-                NavigationRailDestination(
+              destinations: [
+                const NavigationRailDestination(
                   icon: Icon(Icons.person),
                   label: Text('All Users'),
                 ),
-                NavigationRailDestination(
+                const NavigationRailDestination(
                   icon: Icon(Icons.cloud_queue),
                   label: Text('Online Users'),
                 ),
-                NavigationRailDestination(
+                if (isAdmin)
+                  const NavigationRailDestination(
+                    icon: Icon(Icons.manage_accounts),
+                    label: Text('App Users'),
+                  ),
+                const NavigationRailDestination(
                   icon: Icon(Icons.person_outline),
                   label: Text('My Profile'),
                 ),
@@ -694,7 +787,7 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
         // Add the floating action button for wide/web layout as well (shown only on the All Users tab)
-        floatingActionButton: _tabController.index == 0
+        floatingActionButton: tabController.index == 0
             ? FloatingActionButton(
                 onPressed: _onAddUser,
                 child: const Icon(Icons.add),
